@@ -30,6 +30,10 @@ Unreal Companion is **not** a port of the complete Unreal Editor to Android. It 
 
 The layout is an initial scaffold and may be refined after the Unreal Engine 5.8 source and build audit.
 
+## Current implementation
+
+The repository includes an initial Unreal Engine Editor plugin scaffold, UMProj manifest parsing and validation, stable Actor ID tags, and preview-first Actor transform application. The implementation is not yet build-verified against Unreal Engine 5.8. See [Implementation Status](Documentation/IMPLEMENTATION_STATUS.md).
+
 ## First milestone
 
 Complete a source and toolchain audit, define the first `.umproj` schema, then prove a minimal end-to-end workflow:
