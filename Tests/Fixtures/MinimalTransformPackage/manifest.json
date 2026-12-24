@@ -1,0 +1,20 @@
+{
+  "format": "unreal-companion",
+  "formatVersion": "0.1.0",
+  "packageId": "8c3d5a91-8f31-4c12-8d65-2e12d5c9e701",
+  "createdAtUtc": "2026-12-24T12:00:00Z",
+  "source": {
+    "projectId": "3f9c2a71-0e64-4d58-a123-7b6c5d4e3f21",
+    "projectName": "UnrealCompanionTest",
+    "engineVersion": "5.8.0"
+  },
+  "operations": [
+    {
+      "id": "a4c72e10-3d91-4a58-9b26-0f7d8c2e5a11",
+      "kind": "actor.transform.set",
+      "targetId": "1f6b8c20-5a43-4d91-8e72-3c9b0a5d6f14",
+      "payloadPath": "operations/a4c72e10-3d91-4a58-9b26-0f7d8c2e5a11.json",
+      "expectedStateHash": "0123456789abcdef0123456789abcdef01234567"
+    }
+  ]
+}
