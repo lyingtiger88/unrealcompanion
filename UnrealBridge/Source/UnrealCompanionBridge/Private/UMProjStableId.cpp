@@ -30,7 +30,32 @@ bool FUMProjStableId::GetOrCreateActorId(
             FGuid Parsed;
             if (FGuid::Parse(Candidate, Parsed))
             {
-                OutActorId = Parsed.ToString(EGuidFormats::DigitsWithHyphensLower);
+                OutActorId = Parsed.ToString(EGuidFormats::DigitsWithHyphens).ToLower();
+
+                UWorld* World = Actor->GetWorld();
+                int32 Matches = 0;
+                if (World != nullptr)
+                {
+                    const FName ExistingTag(*FString::Printf(
+                        TEXT("UC.ActorId:%s"), *OutActorId));
+                    for (TActorIterator<AActor> It(World); It; ++It)
+                    {
+                        if (It->Tags.Contains(ExistingTag))
+                        {
+                            ++Matches;
+                        }
+                    }
+                }
+
+                if (Matches > 1)
+                {
+                    OutError = FString::Printf(
+                        TEXT("Stable Actor ID %s is duplicated in the current world."),
+                        *OutActorId);
+                    OutActorId.Reset();
+                    return false;
+                }
+
                 return true;
             }
 
