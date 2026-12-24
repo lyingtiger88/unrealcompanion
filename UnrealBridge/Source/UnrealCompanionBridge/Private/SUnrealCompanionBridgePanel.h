@@ -16,6 +16,7 @@ public:
     void Construct(const FArguments& Arguments);
 
 private:
+    FReply OnExportSelectedActors();
     FReply OnChoosePackage();
     FReply OnPreviewPackage();
     FReply OnApplyPackage();
