@@ -127,14 +127,19 @@ namespace UMProjChangeApplier
         }
 
         const FName RequiredTag(*FUMProjChangeApplier::MakeActorIdTag(ActorId));
+        AActor* Match = nullptr;
         for (TActorIterator<AActor> It(World); It; ++It)
         {
             if (It->Tags.Contains(RequiredTag))
             {
-                return *It;
+                if (Match != nullptr)
+                {
+                    return nullptr; // Duplicate IDs are ambiguous and must never be guessed.
+                }
+                Match = *It;
             }
         }
-        return nullptr;
+        return Match;
     }
 
     static FString TransformStateString(const AActor* Actor)
@@ -255,7 +260,7 @@ FUMProjChangePreview FUMProjChangeApplier::PreviewDirectoryPackage(
         {
             UMProjChangeApplier::AddIssue(
                 Preview, TEXT("target.actor_not_found"),
-                TEXT("No Actor with the requested stable ID tag was found."),
+                TEXT("No unique Actor with the requested stable ID was found. The ID may be missing or duplicated."),
                 Descriptor.Id);
             continue;
         }
