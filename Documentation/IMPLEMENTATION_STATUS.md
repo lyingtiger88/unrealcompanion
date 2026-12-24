@@ -4,35 +4,51 @@ Last updated: 2026-12-24
 
 ## Implemented in repository
 
-- Public repository scaffold and project scope
-- Initial UMProj v0.1 exchange-format contract
-- Unreal Engine Editor plugin descriptor
-- UnrealCompanionBridge module skeleton
-- Manifest/operation/validation data structures
-- Initial manifest validation for format version, UUIDs, engine-version equality, operation limits, duplicate IDs and safe relative payload paths
+- Public repository scaffold, project scope and phased roadmap
+- UMProj v0.1 format contract and machine-readable manifest schema
+- Minimal directory-backed transform package fixture
+- Unreal Engine Editor plugin descriptor and module build rules
+- Manifest and operation data structures
+- JSON manifest reader with a 2 MiB input limit and 100000-operation limit
+- Initial manifest validation: format/version, package/project UUIDs, UTC timestamp suffix, engine version, operation limits, duplicate operation IDs, safe relative payload paths and SHA-1 hash shape
+- Actor stable-ID tag helper using `UC.ActorId:<UUID>`
+- Read-only preview for `actor.transform.set` operations
+- Expected-state hash conflict checks during preview and immediately before apply
+- Explicit-confirmation gate and Unreal Editor transaction for applying transform operations
+- Automation test source for invalid manifests and path traversal
+- Build and local test instructions
+
+## Current implementation boundary
+
+The first proof of concept supports one operation kind only:
+
+- `actor.transform.set`
+
+The current preview reader expects a directory-backed package. ZIP archive support and hardened archive extraction are not implemented yet.
+
+Actor stable IDs are currently stored in Actor tags. Duplicate-ID scanning, bulk migration and a project-wide identity registry are not implemented yet.
 
 ## Not implemented yet
 
-- Reading JSON manifest from disk
-- ZIP/archive extraction and package size limits
-- Hash calculation and verification
-- Persistent Actor/Asset ID registry
-- Actor transform operation parser and applier
-- Change preview UI
-- Undo/rollback transaction support
-- Android application
-- Android scene renderer/editor
+- Complete package archive reader/writer for .umproj ZIP containers
+- Payload content-hash verification
+- Project-wide Actor/Asset ID registry and duplicate-ID migration
+- Editor UI for selecting a package, previewing and confirming changes
+- Actor transform export from a live Level
+- Android application and mobile scene editor
 - Asset, Material, Physics, Animation and Blueprint editing
+- Conflict resolution UI and verified rollback for multi-operation batches
+- CI build against Unreal Engine 5.8
 
 ## Verification status
 
-No Unreal Engine build has been run from this repository. The plugin is a source scaffold and must be compiled against the user's UE 5.8 installation before it is treated as build-verified.
+GitHub file creation and repository contents have been verified. No Unreal Engine build or Automation Test run has been performed from this environment. The plugin must be compiled and tested against the actual UE 5.8 installation before it is treated as build-verified.
 
 ## Immediate next implementation steps
 
-1. Implement safe manifest file loading and JSON parsing.
-2. Implement package archive reader with traversal and size protections.
-3. Implement Actor transform payload validation.
-4. Implement stable Actor ID storage and lookup.
-5. Implement preview-first application through an editor transaction.
-6. Add automation tests and build verification.
+1. Build the plugin against the installed UE 5.8 source/toolchain and fix compiler errors.
+2. Add package archive reading with traversal, symlink and decompression-size protections.
+3. Add Actor ID duplicate detection and an export path that creates stable IDs.
+4. Add a minimal Editor workflow for selecting, previewing and applying a package.
+5. Add end-to-end automation tests using a disposable test project.
+6. Implement Android project/package browsing and the first scene viewport only after the exchange contract is proven.
