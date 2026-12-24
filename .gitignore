@@ -1,0 +1,34 @@
+# Unreal Engine generated data
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.idea/
+
+# Build outputs
+Build/Output/
+*.apk
+*.aab
+*.ipa
+*.exe
+*.dll
+*.so
+*.pdb
+
+# IDE and local environment
+.vscode/
+*.user
+*.suo
+*.userprefs
+.DS_Store
+Thumbs.db
+
+# Local engine/project paths
+.EnginePath
+.local/
+.env
+.env.*
+
+# Keep templates and examples tracked
+!.env.example
