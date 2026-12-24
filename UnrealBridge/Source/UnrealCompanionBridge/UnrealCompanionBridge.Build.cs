@@ -22,7 +22,9 @@ public class UnrealCompanionBridge : ModuleRules
                 "JsonUtilities",
                 "Projects",
                 "Slate",
-                "SlateCore"
+                "SlateCore",
+                "DesktopPlatform",
+                "ToolMenus"
             });
     }
 }
