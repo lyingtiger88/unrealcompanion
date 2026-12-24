@@ -1,0 +1,19 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "Unreal Companion Bridge",
+  "Description": "Validates Unreal Companion packages and applies supported, explicitly approved project changes.",
+  "Category": "Editor",
+  "CreatedBy": "Unreal Companion",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "Installed": false,
+  "Modules": [
+    {
+      "Name": "UnrealCompanionBridge",
+      "Type": "Editor",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
