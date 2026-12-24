@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unrealcompanion.dev/schemas/umproj-manifest-0.1.0.json",
+  "title": "Unreal Companion UMProj Manifest",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["format", "formatVersion", "packageId", "createdAtUtc", "source", "operations"],
+  "properties": {
+    "format": { "const": "unreal-companion" },
+    "formatVersion": { "const": "0.1.0" },
+    "packageId": { "type": "string", "format": "uuid" },
+    "createdAtUtc": { "type": "string", "format": "date-time" },
+    "source": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["projectId", "projectName", "engineVersion"],
+      "properties": {
+        "projectId": { "type": "string", "format": "uuid" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "engineVersion": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "operations": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "kind", "targetId", "payloadPath", "expectedStateHash"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "targetId": { "type": "string", "format": "uuid" },
+          "payloadPath": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\)(?!.*:).+$"
+          },
+          "expectedStateHash": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{40}$"
+          }
+        }
+      }
+    }
+  }
+}
