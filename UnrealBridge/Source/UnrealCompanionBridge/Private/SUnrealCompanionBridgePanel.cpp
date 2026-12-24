@@ -1,6 +1,7 @@
 #include "SUnrealCompanionBridgePanel.h"
 
 #include "UMProjManifestReader.h"
+#include "UMProjExporter.h"
 #include "UMProjValidator.h"
 
 #include "DesktopPlatformModule.h"
@@ -44,6 +45,15 @@ void SUnrealCompanionBridgePanel::Construct(const FArguments& Arguments)
                 .Text(FText::FromString(
                     TEXT("Select a directory-backed UMProj package. Preview is read-only; applying requires confirmation.")))
                 .AutoWrapText(true)
+            ]
+
+            + SVerticalBox::Slot()
+            .AutoHeight()
+            .Padding(0, 0, 0, 6)
+            [
+                SNew(SButton)
+                .Text(FText::FromString(TEXT("Export Selected Actors to UMProj")))
+                .OnClicked(this, &SUnrealCompanionBridgePanel::OnExportSelectedActors)
             ]
 
             + SVerticalBox::Slot()
@@ -101,6 +111,48 @@ void SUnrealCompanionBridgePanel::SetStatus(const FString& NewStatus)
     {
         StatusText->SetText(FText::FromString(NewStatus));
     }
+}
+
+FReply SUnrealCompanionBridgePanel::OnExportSelectedActors()
+{
+    if (!FDesktopPlatformModule::Get())
+    {
+        SetStatus(TEXT("Desktop platform dialog service is unavailable."));
+        return FReply::Handled();
+    }
+
+    void* ParentWindowHandle =
+        FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+
+    FString OutputDirectory;
+    const bool bSelected = FDesktopPlatformModule::Get()->OpenDirectoryDialog(
+        ParentWindowHandle,
+        TEXT("Choose an empty folder for the UMProj export"),
+        FPaths::ProjectSavedDir(),
+        OutputDirectory);
+
+    if (!bSelected)
+    {
+        return FReply::Handled();
+    }
+
+    int32 ExportedActorCount = 0;
+    FString Error;
+    if (!FUMProjExporter::ExportSelectedActors(
+            OutputDirectory, ExportedActorCount, Error))
+    {
+        SetStatus(FString::Printf(TEXT("Export failed:\n%s"), *Error));
+        return FReply::Handled();
+    }
+
+    PackageRoot = OutputDirectory;
+    Manifest = FUMProjManifest();
+    Preview = FUMProjChangePreview();
+
+    SetStatus(FString::Printf(
+        TEXT("Exported %d selected Actor(s).\nPackage: %s\nThis is a baseline snapshot. Change an operation payload on the mobile side, then select this folder and run Validate and Preview."),
+        ExportedActorCount, *OutputDirectory));
+    return FReply::Handled();
 }
 
 FReply SUnrealCompanionBridgePanel::OnChoosePackage()
