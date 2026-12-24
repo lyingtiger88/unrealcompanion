@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class AActor;
+class UWorld;
 
 class FUMProjStableId
 {
