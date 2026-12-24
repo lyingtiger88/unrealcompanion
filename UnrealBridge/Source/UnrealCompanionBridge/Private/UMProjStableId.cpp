@@ -40,7 +40,7 @@ bool FUMProjStableId::GetOrCreateActorId(
     }
 
     const FGuid NewId = FGuid::NewGuid();
-    OutActorId = NewId.ToString(EGuidFormats::DigitsWithHyphensLower);
+    OutActorId = NewId.ToString(EGuidFormats::DigitsWithHyphens).ToLower();
 
     Actor->Modify();
     Actor->Tags.Add(FName(*FString::Printf(TEXT("UC.ActorId:%s"), *OutActorId)));
