@@ -128,7 +128,7 @@ bool FUMProjExporter::ExportSelectedActors(
     Manifest->SetStringField(TEXT("packageId"),
         FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens).ToLower());
     Manifest->SetStringField(TEXT("createdAtUtc"),
-        FDateTime::UtcNow().ToIso8601() + TEXT("Z"));
+        FDateTime::UtcNow().ToIso8601());
 
     TSharedRef<FJsonObject> Source = MakeShared<FJsonObject>();
     Source->SetStringField(TEXT("projectId"), ProjectId);
