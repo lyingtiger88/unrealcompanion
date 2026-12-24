@@ -157,12 +157,12 @@ bool FUMProjExporter::ExportSelectedActors(
         TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
         Payload->SetArrayField(TEXT("location"),
             UMProjExporter::VectorValues(Transform.GetLocation()));
-        Payload->SetArrayField(TEXT("rotation"), {
-            MakeShared<FJsonValueNumber>(Transform.GetRotation().X),
-            MakeShared<FJsonValueNumber>(Transform.GetRotation().Y),
-            MakeShared<FJsonValueNumber>(Transform.GetRotation().Z),
-            MakeShared<FJsonValueNumber>(Transform.GetRotation().W)
-        });
+        TArray<TSharedPtr<FJsonValue>> RotationValues;
+        RotationValues.Add(MakeShared<FJsonValueNumber>(Transform.GetRotation().X));
+        RotationValues.Add(MakeShared<FJsonValueNumber>(Transform.GetRotation().Y));
+        RotationValues.Add(MakeShared<FJsonValueNumber>(Transform.GetRotation().Z));
+        RotationValues.Add(MakeShared<FJsonValueNumber>(Transform.GetRotation().W));
+        Payload->SetArrayField(TEXT("rotation"), RotationValues);
         Payload->SetArrayField(TEXT("scale"),
             UMProjExporter::VectorValues(Transform.GetScale3D()));
 
