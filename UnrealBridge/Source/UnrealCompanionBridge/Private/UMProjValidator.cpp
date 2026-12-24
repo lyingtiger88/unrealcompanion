@@ -99,6 +99,19 @@ FUMProjValidationReport FUMProjValidator::ValidateManifest(
             TEXT("PackageId must be a canonical UUID."));
     }
 
+    if (!IsUuid(Manifest.Source.ProjectId))
+    {
+        UMProj::AddError(Report, TEXT("manifest.invalid_project_id"),
+            TEXT("Source ProjectId must be a canonical UUID."));
+    }
+
+    if (Manifest.CreatedAtUtc.IsEmpty() ||
+        !Manifest.CreatedAtUtc.EndsWith(TEXT("Z"), ESearchCase::IgnoreCase))
+    {
+        UMProj::AddError(Report, TEXT("manifest.invalid_created_at"),
+            TEXT("CreatedAtUtc must be a non-empty UTC timestamp ending in Z."));
+    }
+
     if (Manifest.Source.EngineVersion.IsEmpty())
     {
         UMProj::AddError(Report, TEXT("manifest.missing_engine_version"),
@@ -146,10 +159,15 @@ FUMProjValidationReport FUMProjValidator::ValidateManifest(
                 TEXT("Payload path must be a safe relative path."), Operation.Id);
         }
 
-        if (Operation.ExpectedStateHash.IsEmpty())
+        bool bValidSha1 = Operation.ExpectedStateHash.Len() == 40;
+        for (TCHAR Character : Operation.ExpectedStateHash)
         {
-            UMProj::AddError(Report, TEXT("operation.missing_expected_hash"),
-                TEXT("Every operation must declare its expected source-state hash."),
+            bValidSha1 = bValidSha1 && FChar::IsHexDigit(Character);
+        }
+        if (!bValidSha1)
+        {
+            UMProj::AddError(Report, TEXT("operation.invalid_expected_hash"),
+                TEXT("ExpectedStateHash must be a 40-character SHA-1 hex string."),
                 Operation.Id);
         }
     }
