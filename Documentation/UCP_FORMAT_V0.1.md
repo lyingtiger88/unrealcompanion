@@ -26,7 +26,7 @@ The passphrase is never stored. The derived key is held only in process memory a
 
 All integer fields are little-endian.
 
-### Header (fixed 60 bytes)
+### Header (fixed 40 bytes)
 
 | Field | Bytes | Meaning |
 |---|---:|---|
