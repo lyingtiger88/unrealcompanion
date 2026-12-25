@@ -20,6 +20,8 @@ constexpr std::size_t HeaderSize = 8 + 4 + 4 + 8 + crypto_pwhash_SALTBYTES;
 constexpr std::size_t NonceSize = crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
 constexpr std::size_t KeySize = crypto_aead_xchacha20poly1305_ietf_KEYBYTES;
 constexpr std::uint32_t RecordMagic = 0x31524355U; // UCR1, encrypted with the record
+constexpr std::uint32_t FooterMagic = 0x31464355U; // UCF1, encrypted authenticated footer
+constexpr std::size_t FooterPlainSize = 4 + 4 + crypto_generichash_BYTES;
 constexpr std::size_t RecordMetaSize = 4 + 16 + 4 + 1 + 8;
 
 bool Fail(Error& e, ErrorCode code, const char* message) {
@@ -71,6 +73,8 @@ struct Writer::Impl {
     std::uint32_t count{};
     std::uint64_t bytesWritten{HeaderSize};
     std::vector<std::vector<std::uint8_t>> recordIds;
+    crypto_generichash_state hashState{};
+    bool hashInitialized{};
     bool finalized{};
     ~Impl() {
         sodium_memzero(key.data(), key.size());
@@ -121,6 +125,9 @@ bool Writer::Create(const std::filesystem::path& path, const std::string& pass,
     std::array<std::uint8_t, crypto_pwhash_SALTBYTES> salt{};
     randombytes_buf(salt.data(), salt.size());
     if (!Derive(pass, salt.data(), p->key.data(), error)) return false;
+    if (crypto_generichash_init(&p->hashState, nullptr, 0, crypto_generichash_BYTES) != 0)
+        return Fail(error, ErrorCode::CryptoInitializationFailed, "Unable to initialize package integrity hash.");
+    p->hashInitialized = true;
     std::vector<std::uint8_t> h;
     h.insert(h.end(), Magic.begin(), Magic.end()); Put32(h, FormatVersion); Put32(h, KdfOps); Put64(h, KdfMem);
     h.insert(h.end(), salt.begin(), salt.end());
@@ -170,6 +177,9 @@ bool Writer::AddRecord(const std::vector<std::uint8_t>& id, std::uint32_t type,
         !WriteExact(impl_->file, nonce.data(), nonce.size()) ||
         !WriteExact(impl_->file, cipher.data(), cipher.size()))
         return Fail(error, ErrorCode::Io, "Failed while writing encrypted record.");
+    crypto_generichash_update(&impl_->hashState, prefix.data(), prefix.size());
+    crypto_generichash_update(&impl_->hashState, nonce.data(), nonce.size());
+    crypto_generichash_update(&impl_->hashState, cipher.data(), cipher.size());
     impl_->bytesWritten += frameBytes;
     impl_->recordIds.push_back(id);
     ++impl_->count;
@@ -179,6 +189,30 @@ bool Writer::AddRecord(const std::vector<std::uint8_t>& id, std::uint32_t type,
 bool Writer::Finalize(Error& error) {
     error = {};
     if (!impl_ || impl_->finalized) return Fail(error, ErrorCode::InvalidArgument, "Writer is not open or is already finalized.");
+    std::array<std::uint8_t, crypto_generichash_BYTES> digest{};
+    if (crypto_generichash_final(&impl_->hashState, digest.data(), digest.size()) != 0)
+        return Fail(error, ErrorCode::CryptoInitializationFailed, "Unable to finalize package integrity hash.");
+    std::vector<std::uint8_t> footerPlain;
+    Put32(footerPlain, FooterMagic);
+    Put32(footerPlain, impl_->count);
+    footerPlain.insert(footerPlain.end(), digest.begin(), digest.end());
+    std::array<std::uint8_t, NonceSize> footerNonce{};
+    randombytes_buf(footerNonce.data(), footerNonce.size());
+    std::vector<std::uint8_t> footerCipher(footerPlain.size() + crypto_aead_xchacha20poly1305_ietf_ABYTES);
+    unsigned long long footerCipherLen = 0;
+    if (crypto_aead_xchacha20poly1305_ietf_encrypt(footerCipher.data(), &footerCipherLen,
+        footerPlain.data(), footerPlain.size(), nullptr, 0, nullptr, footerNonce.data(), impl_->key.data()) != 0)
+        return Fail(error, ErrorCode::AuthenticationFailed, "Unable to encrypt package integrity footer.");
+    footerCipher.resize(static_cast<std::size_t>(footerCipherLen));
+    const std::uint64_t footerFrameBytes = 8ULL + NonceSize + static_cast<std::uint64_t>(footerCipher.size());
+    if (impl_->bytesWritten > impl_->limits.maxPackageBytes ||
+        footerFrameBytes + 8ULL > impl_->limits.maxPackageBytes - impl_->bytesWritten)
+        return Fail(error, ErrorCode::LimitExceeded, "Package limit does not leave room for integrity footer.");
+    std::vector<std::uint8_t> footerLength; Put64(footerLength, footerCipher.size());
+    if (!WriteExact(impl_->file, footerLength.data(), footerLength.size()) ||
+        !WriteExact(impl_->file, footerNonce.data(), footerNonce.size()) ||
+        !WriteExact(impl_->file, footerCipher.data(), footerCipher.size()))
+        return Fail(error, ErrorCode::Io, "Failed to write encrypted integrity footer.");
     const std::uint8_t end[8]{};
     if (!WriteExact(impl_->file, end, sizeof(end))) return Fail(error, ErrorCode::Io, "Failed to write package terminator.");
     impl_->file.flush();
@@ -211,6 +245,10 @@ bool Reader::Open(const std::filesystem::path& path, const std::string& pass,
     if(version!=FormatVersion) return Fail(error, ErrorCode::UnsupportedVersion, "Unsupported UCP format version.");
     if(ops!=KdfOps || mem!=KdfMem) return Fail(error, ErrorCode::UnsupportedVersion, "Unsupported KDF parameters.");
     if(!Derive(pass,h.data()+off,p->key.data(),error)) return false;
+    crypto_generichash_state packageHash{};
+    if (crypto_generichash_init(&packageHash, nullptr, 0, crypto_generichash_BYTES) != 0)
+        return Fail(error, ErrorCode::CryptoInitializationFailed, "Unable to initialize package integrity verification.");
+    bool footerSeen = false;
     const auto fileEnd=static_cast<std::uint64_t>(end);
     while(true) {
         std::uint8_t lenBytes[8]{};
@@ -218,9 +256,11 @@ bool Reader::Open(const std::filesystem::path& path, const std::string& pass,
         std::size_t lo=0; std::uint64_t cipherSize=0;
         if(!Get64(lenBytes,sizeof(lenBytes),lo,cipherSize)) return Fail(error, ErrorCode::CorruptRecord, "Invalid record length.");
         if(cipherSize==0) {
+            if(!footerSeen) return Fail(error, ErrorCode::CorruptRecord, "Authenticated package footer is missing.");
             if(static_cast<std::uint64_t>(p->file.tellg())!=fileEnd) return Fail(error, ErrorCode::CorruptRecord, "Trailing bytes after package terminator.");
             break;
         }
+        if(footerSeen) return Fail(error, ErrorCode::CorruptRecord, "Data appears after the authenticated package footer.");
         if(p->entries.size()>=limits.maxRecords || cipherSize>limits.maxEncryptedRecordBytes || cipherSize< RecordMetaSize+crypto_aead_xchacha20poly1305_ietf_ABYTES)
             return Fail(error, ErrorCode::LimitExceeded, "Record count or encrypted record size is invalid.");
         std::array<std::uint8_t,NonceSize> nonce{};
@@ -235,7 +275,28 @@ bool Reader::Open(const std::filesystem::path& path, const std::string& pass,
             nullptr,0,nonce.data(),p->key.data())!=0)
             return Fail(error, ErrorCode::AuthenticationFailed, "Record authentication failed (wrong passphrase or modified file).");
         plain.resize(static_cast<std::size_t>(plainLen));
+        if (plain.size() >= 4) {
+            std::size_t markerOffset = 0; std::uint32_t marker = 0;
+            if (!Get32(plain.data(), plain.size(), markerOffset, marker))
+                return Fail(error, ErrorCode::CorruptRecord, "Encrypted record marker is invalid.");
+            if (marker == FooterMagic) {
+                if (plain.size() != FooterPlainSize)
+                    return Fail(error, ErrorCode::CorruptRecord, "Authenticated footer has an invalid size.");
+                std::uint32_t recordedCount = 0;
+                if (!Get32(plain.data(), plain.size(), markerOffset, recordedCount) || recordedCount != p->entries.size())
+                    return Fail(error, ErrorCode::CorruptRecord, "Authenticated footer record count mismatch.");
+                std::array<std::uint8_t, crypto_generichash_BYTES> actualDigest{};
+                if (crypto_generichash_final(&packageHash, actualDigest.data(), actualDigest.size()) != 0 ||
+                    sodium_memcmp(actualDigest.data(), plain.data() + markerOffset, actualDigest.size()) != 0)
+                    return Fail(error, ErrorCode::AuthenticationFailed, "Package integrity footer verification failed.");
+                footerSeen = true;
+                continue;
+            }
+        }
         if(plain.size()<RecordMetaSize) return Fail(error, ErrorCode::CorruptRecord, "Decrypted record metadata is truncated.");
+        crypto_generichash_update(&packageHash, lenBytes, sizeof(lenBytes));
+        crypto_generichash_update(&packageHash, nonce.data(), nonce.size());
+        crypto_generichash_update(&packageHash, cipher.data(), cipher.size());
         std::size_t po=0; std::uint32_t recordMagic=0,type=0; std::uint64_t plainSize=0;
         if(!Get32(plain.data(),plain.size(),po,recordMagic)||recordMagic!=RecordMagic)
             return Fail(error, ErrorCode::CorruptRecord, "Record signature is invalid.");
