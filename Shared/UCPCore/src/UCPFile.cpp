@@ -67,6 +67,7 @@ struct Writer::Impl {
     std::array<std::uint8_t, KeySize> key{};
     Limits limits;
     std::uint32_t count{};
+    std::uint64_t bytesWritten{HeaderSize};
     bool finalized{};
     ~Impl() { sodium_memzero(key.data(), key.size()); }
 };
@@ -76,6 +77,7 @@ struct Reader::Impl {
     Limits limits;
     struct Entry { RecordInfo info; std::uint64_t offset{}; std::uint64_t cipherSize{}; };
     std::vector<Entry> entries;
+    std::vector<RecordInfo> publicRecords;
     ~Impl() { sodium_memzero(key.data(), key.size()); }
 };
 
@@ -137,11 +139,15 @@ bool Writer::AddRecord(const std::vector<std::uint8_t>& id, std::uint32_t type,
         return Fail(error, ErrorCode::AuthenticationFailed, "Record encryption failed.");
     cipher.resize(static_cast<std::size_t>(cipherLen));
     if (cipher.size() > impl_->limits.maxEncryptedRecordBytes) return Fail(error, ErrorCode::LimitExceeded, "Encrypted record exceeds configured limit.");
+    const std::uint64_t frameBytes = 8ULL + NonceSize + static_cast<std::uint64_t>(cipher.size());
+    if (impl_->bytesWritten > impl_->limits.maxPackageBytes || frameBytes + 8ULL > impl_->limits.maxPackageBytes - impl_->bytesWritten)
+        return Fail(error, ErrorCode::LimitExceeded, "Package size limit would be exceeded.");
     std::vector<std::uint8_t> prefix; Put64(prefix, cipher.size());
     if (!WriteExact(impl_->file, prefix.data(), prefix.size()) ||
         !WriteExact(impl_->file, nonce.data(), nonce.size()) ||
         !WriteExact(impl_->file, cipher.data(), cipher.size()))
         return Fail(error, ErrorCode::Io, "Failed while writing encrypted record.");
+    impl_->bytesWritten += frameBytes;
     ++impl_->count;
     return true;
 }
@@ -213,6 +219,11 @@ bool Reader::Open(const std::filesystem::path& path, const std::string& pass,
         if(plainSize==0 || plainSize>limits.maxPlainRecordBytes) return Fail(error, ErrorCode::LimitExceeded, "Plaintext record size exceeds configured limit.");
         entry.info.type=type; entry.info.plainSize=plainSize; entry.info.compressed=compressed==1;
         entry.offset=cipherOffset-NonceSize-8; entry.cipherSize=cipherSize;
+        for (const auto& existing : p->entries) {
+            if (existing.info.id == entry.info.id)
+                return Fail(error, ErrorCode::CorruptRecord, "Duplicate record identifier.");
+        }
+        p->publicRecords.push_back(entry.info);
         p->entries.push_back(std::move(entry));
     }
     out.reset(new Reader()); out->impl_=std::move(p); return true;
@@ -220,12 +231,7 @@ bool Reader::Open(const std::filesystem::path& path, const std::string& pass,
 
 const std::vector<RecordInfo>& Reader::Records() const noexcept {
     static const std::vector<RecordInfo> empty;
-    if(!impl_) return empty;
-    // Keep a stable public view without exposing file offsets.
-    static thread_local std::vector<RecordInfo> view;
-    view.clear(); view.reserve(impl_->entries.size());
-    for(const auto& e:impl_->entries) view.push_back(e.info);
-    return view;
+    return impl_ ? impl_->publicRecords : empty;
 }
 
 bool Reader::ReadRecord(std::uint32_t index,std::vector<std::uint8_t>& out,Error& error) const {
@@ -244,6 +250,18 @@ bool Reader::ReadRecord(std::uint32_t index,std::vector<std::uint8_t>& out,Error
         return Fail(error,ErrorCode::AuthenticationFailed,"Record authentication failed.");
     plain.resize(static_cast<std::size_t>(plainLen));
     if(plain.size()<RecordMetaSize) return Fail(error,ErrorCode::CorruptRecord,"Record metadata is truncated.");
+    std::size_t metaOffset=0; std::uint32_t signature=0, type=0; std::uint64_t originalSize=0;
+    if(!Get32(plain.data(),plain.size(),metaOffset,signature) || signature!=RecordMagic)
+        return Fail(error,ErrorCode::CorruptRecord,"Record signature mismatch.");
+    const std::vector<std::uint8_t> recordId(plain.begin()+static_cast<std::ptrdiff_t>(metaOffset),plain.begin()+static_cast<std::ptrdiff_t>(metaOffset+16));
+    metaOffset+=16;
+    if(!Get32(plain.data(),plain.size(),metaOffset,type) || metaOffset>=plain.size())
+        return Fail(error,ErrorCode::CorruptRecord,"Record metadata is invalid.");
+    const auto compressionFlag=plain[metaOffset++];
+    if(!Get64(plain.data(),plain.size(),metaOffset,originalSize) ||
+       recordId!=entry.info.id || type!=entry.info.type ||
+       (compressionFlag==1)!=entry.info.compressed || originalSize!=entry.info.plainSize)
+        return Fail(error,ErrorCode::CorruptRecord,"Record index does not match authenticated record metadata.");
     const auto payloadOffset=RecordMetaSize;
     if(entry.info.compressed) {
         out.resize(static_cast<std::size_t>(entry.info.plainSize));
