@@ -1,0 +1,39 @@
+#include "ucp/UCPFile.h"
+#include <cassert>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <vector>
+
+int main() {
+    using namespace ucp;
+    const auto path=std::filesystem::temp_directory_path()/"ucp-core-test.umproj";
+    Error error;
+    std::unique_ptr<Writer> writer;
+    assert(Writer::Create(path,"test-passphrase",writer,error));
+    std::vector<std::uint8_t> id(16,0x42);
+    std::vector<std::uint8_t> payload(4096);
+    for(std::size_t i=0;i<payload.size();++i) payload[i]=static_cast<std::uint8_t>(i%251);
+    assert(writer->AddRecord(id,7,payload,true,error));
+    assert(writer->Finalize(error));
+    writer.reset();
+
+    std::unique_ptr<Reader> reader;
+    assert(Reader::Open(path,"test-passphrase",reader,error));
+    assert(reader->Records().size()==1);
+    std::vector<std::uint8_t> decoded;
+    assert(reader->ReadRecord(0,decoded,error));
+    assert(decoded==payload);
+    reader.reset();
+
+    assert(!Reader::Open(path,"wrong-passphrase",reader,error));
+    {
+        std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);
+        f.seekp(-9,std::ios::end);
+        char byte=0x7f; f.write(&byte,1);
+    }
+    assert(!Reader::Open(path,"test-passphrase",reader,error));
+    std::filesystem::remove(path);
+    std::cout << "UCP core roundtrip, wrong-key and tamper tests passed\n";
+    return 0;
+}
