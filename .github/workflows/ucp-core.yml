@@ -1,0 +1,28 @@
+name: UCP Core CI
+
+on:
+  push:
+    paths:
+      - "Shared/UCPCore/**"
+      - ".github/workflows/ucp-core.yml"
+  pull_request:
+    paths:
+      - "Shared/UCPCore/**"
+      - ".github/workflows/ucp-core.yml"
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libsodium-dev libzstd-dev
+      - name: Configure
+        run: cmake -S Shared/UCPCore -B build/ucp -DUCP_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build/ucp --parallel 2
+      - name: Test
+        run: ctest --test-dir build/ucp --output-on-failure
