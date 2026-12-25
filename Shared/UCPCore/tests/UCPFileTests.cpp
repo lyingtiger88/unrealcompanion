@@ -18,6 +18,8 @@ int main() {
     assert(writer->Finalize(error));
     writer.reset();
 
+    std::unique_ptr<Writer> overwriteAttempt;
+    assert(!Writer::Create(path,"another-passphrase",overwriteAttempt,error));
     std::unique_ptr<Reader> reader;
     assert(Reader::Open(path,"test-passphrase",reader,error));
     assert(reader->Records().size()==1);
