@@ -70,6 +70,7 @@ struct Writer::Impl {
     Limits limits;
     std::uint32_t count{};
     std::uint64_t bytesWritten{HeaderSize};
+    std::vector<std::vector<std::uint8_t>> recordIds;
     bool finalized{};
     ~Impl() {
         sodium_memzero(key.data(), key.size());
@@ -133,6 +134,8 @@ bool Writer::AddRecord(const std::vector<std::uint8_t>& id, std::uint32_t type,
     error = {};
     if (!impl_ || impl_->finalized) return Fail(error, ErrorCode::InvalidArgument, "Writer is not open.");
     if (id.size()!=16 || data.empty()) return Fail(error, ErrorCode::InvalidArgument, "Record ID must be 16 bytes and data must not be empty.");
+    if (std::find(impl_->recordIds.begin(), impl_->recordIds.end(), id) != impl_->recordIds.end())
+        return Fail(error, ErrorCode::InvalidArgument, "Duplicate record identifier.");
     if (impl_->count >= impl_->limits.maxRecords || data.size() > impl_->limits.maxPlainRecordBytes)
         return Fail(error, ErrorCode::LimitExceeded, "Record count or plaintext size limit exceeded.");
     std::vector<std::uint8_t> body;
@@ -168,6 +171,7 @@ bool Writer::AddRecord(const std::vector<std::uint8_t>& id, std::uint32_t type,
         !WriteExact(impl_->file, cipher.data(), cipher.size()))
         return Fail(error, ErrorCode::Io, "Failed while writing encrypted record.");
     impl_->bytesWritten += frameBytes;
+    impl_->recordIds.push_back(id);
     ++impl_->count;
     return true;
 }
