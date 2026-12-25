@@ -13,10 +13,10 @@ Last updated: 2026-12-25
 - Per-record XChaCha20-Poly1305 authenticated encryption with fresh random nonces
 - Zstandard compression before encryption, retained only when it reduces size
 - Encrypted record metadata: opaque ID, record type, compression flag and original size
-- Reader-side authentication scan, record framing checks, record-size limits and duplicate-ID rejection
+- Reader-side authentication scan, encrypted BLAKE2b-256 completeness footer, record framing checks, record-size limits and duplicate-ID rejection
 - Bounded decompression and random-access record reads after package indexing
-- Basic round-trip, wrong-passphrase and tamper tests
-- CMake build and GitHub Actions Linux CI workflow for UCP Core
+- Basic round-trip, wrong-passphrase, metadata confidentiality, overwrite protection, framing tamper and record-truncation tests
+- CMake build and GitHub Actions Linux + Windows/MSVC CI workflow for UCP Core
 
 ## UCP v0.1 implementation boundary
 
