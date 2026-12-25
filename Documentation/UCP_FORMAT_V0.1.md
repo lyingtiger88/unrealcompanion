@@ -46,7 +46,9 @@ Each record is framed as:
 2. Random XChaCha20 nonce: 24 bytes.
 3. Ciphertext plus 16-byte Poly1305 tag.
 
-The encrypted plaintext contains a record signature, opaque 16-byte record ID, 32-bit type, compression flag, original plaintext size, and data bytes. Record IDs, types, compression flags, and plaintext sizes are encrypted. A zero ciphertext length terminates the package.
+The encrypted plaintext contains a record signature, opaque 16-byte record ID, 32-bit type, compression flag, original plaintext size, and data bytes. Record IDs, types, compression flags, and plaintext sizes are encrypted.
+
+The final framed ciphertext is a reserved authenticated footer. It contains the record count and a BLAKE2b-256 digest over every preceding record frame (length, nonce and ciphertext). The footer itself is encrypted and authenticated with XChaCha20-Poly1305. A zero ciphertext length terminates the package. The reader rejects missing footers, count/hash mismatches, records after the footer and trailing bytes. This detects record removal, reordering and truncation at record boundaries.
 
 The reader rejects missing terminators, trailing bytes, malformed records, duplicate/oversized framing, failed authentication, invalid compression flags, and decompressed sizes beyond configured limits.
 
@@ -54,7 +56,7 @@ The reader rejects missing terminators, trailing bytes, malformed records, dupli
 
 - v0.1 writes a new package sequentially and supports random-access reads after indexing records.
 - It does not yet support append/update-in-place, encrypted index/footer, crash-safe journal recovery, or incremental rewrite. Those require a later versioned extension.
-- The current reader scans and authenticates all records during open. This intentionally detects tampering before exposing record metadata.
+- The current reader scans and authenticates all records and the final integrity footer during open. The encrypted footer detects record removal, reordering and truncation at record boundaries before exposing record metadata.
 - Record framing leaks approximate encrypted record lengths and record count. Padding is a future privacy option.
 - Passphrase recovery and password rotation are not implemented.
 - The library is not yet integrated with Unreal Bridge or Android.
