@@ -64,12 +64,20 @@ bool WriteExact(std::ofstream& f, const void* p, std::size_t n) {
 
 struct Writer::Impl {
     std::ofstream file;
+    std::filesystem::path targetPath;
+    std::filesystem::path temporaryPath;
     std::array<std::uint8_t, KeySize> key{};
     Limits limits;
     std::uint32_t count{};
     std::uint64_t bytesWritten{HeaderSize};
     bool finalized{};
-    ~Impl() { sodium_memzero(key.data(), key.size()); }
+    ~Impl() {
+        sodium_memzero(key.data(), key.size());
+        if (!finalized && !temporaryPath.empty()) {
+            std::error_code ignored;
+            std::filesystem::remove(temporaryPath, ignored);
+        }
+    }
 };
 struct Reader::Impl {
     std::ifstream file;
@@ -95,8 +103,20 @@ bool Writer::Create(const std::filesystem::path& path, const std::string& pass,
     error = {}; out.reset();
     if (!InitCrypto(error)) return false;
     auto p = std::make_unique<Impl>(); p->limits = limits;
-    p->file.open(path, std::ios::binary | std::ios::out | std::ios::trunc);
-    if (!p->file) return Fail(error, ErrorCode::Io, "Unable to create package file.");
+    std::error_code fsError;
+    if (std::filesystem::exists(path, fsError))
+        return Fail(error, ErrorCode::InvalidArgument, "Refusing to overwrite an existing package.");
+    if (fsError) return Fail(error, ErrorCode::Io, "Unable to inspect destination path.");
+    p->targetPath = path;
+    std::array<std::uint8_t, 8> tempToken{};
+    randombytes_buf(tempToken.data(), tempToken.size());
+    std::string suffix;
+    static constexpr char Hex[] = "0123456789abcdef";
+    for (const auto byte : tempToken) { suffix.push_back(Hex[byte >> 4]); suffix.push_back(Hex[byte & 0x0f]); }
+    p->temporaryPath = path;
+    p->temporaryPath += ".ucp-tmp-" + suffix;
+    p->file.open(p->temporaryPath, std::ios::binary | std::ios::out | std::ios::trunc);
+    if (!p->file) return Fail(error, ErrorCode::Io, "Unable to create temporary package file.");
     std::array<std::uint8_t, crypto_pwhash_SALTBYTES> salt{};
     randombytes_buf(salt.data(), salt.size());
     if (!Derive(pass, salt.data(), p->key.data(), error)) return false;
@@ -159,7 +179,12 @@ bool Writer::Finalize(Error& error) {
     if (!WriteExact(impl_->file, end, sizeof(end))) return Fail(error, ErrorCode::Io, "Failed to write package terminator.");
     impl_->file.flush();
     if (!impl_->file.good()) return Fail(error, ErrorCode::Io, "Failed to flush package.");
-    impl_->file.close(); impl_->finalized=true; return true;
+    impl_->file.close();
+    std::error_code renameError;
+    std::filesystem::rename(impl_->temporaryPath, impl_->targetPath, renameError);
+    if (renameError) return Fail(error, ErrorCode::Io, "Unable to atomically publish completed package; the temporary file will be discarded.");
+    impl_->finalized=true;
+    return true;
 }
 
 bool Reader::Open(const std::filesystem::path& path, const std::string& pass,
