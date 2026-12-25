@@ -27,3 +27,25 @@ jobs:
         run: cmake --build build/ucp --parallel 2
       - name: Test
         run: ctest --test-dir build/ucp --output-on-failure
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install vcpkg dependencies
+        shell: pwsh
+        run: |
+          git clone https://github.com/microsoft/vcpkg "$env:GITHUB_WORKSPACE/vcpkg"
+          & "$env:GITHUB_WORKSPACE/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          & "$env:GITHUB_WORKSPACE/vcpkg/vcpkg.exe" install libsodium:x64-windows zstd:x64-windows
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S Shared/UCPCore -B build/ucp `
+            -DCMAKE_TOOLCHAIN_FILE="$env:GITHUB_WORKSPACE/vcpkg/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows -DUCP_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build/ucp --config Debug --parallel 2
+      - name: Test
+        run: ctest --test-dir build/ucp -C Debug --output-on-failure
