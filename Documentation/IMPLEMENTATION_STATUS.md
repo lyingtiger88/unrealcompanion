@@ -1,55 +1,45 @@
 # Implementation Status
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Implemented in repository
 
-- Public repository scaffold, project scope and phased roadmap
-- UMProj v0.1 format contract and machine-readable manifest schema
-- Minimal directory-backed transform package fixture
-- Unreal Engine Editor plugin descriptor and module build rules
-- Editor tab and Window menu entry for Unreal Companion Bridge
-- Selected-Actor baseline exporter with persistent project identity
-- Stable Actor ID tags, duplicate-ID checks and world lookup
-- JSON manifest reader with a 2 MiB input limit and 100000-operation limit
-- Manifest validation for format/version, package/project UUIDs, UTC timestamp suffix, engine version, operation limits, duplicate operation IDs, safe relative payload paths and SHA-1 hash shape
-- Read-only preview for `actor.transform.set` operations
-- Expected-state hash conflict checks during preview and immediately before apply
-- Explicit confirmation gate and Unreal Editor transaction for applying transform operations
-- Automation test source for invalid manifests and path traversal
-- Build and local test instructions
+- Unreal Editor Bridge scaffold and first Actor transform workflow
+- Stable Actor ID tags and preview-before-apply transform operation
+- Initial manifest reader and validator for the legacy directory-backed proof of concept
+- Standalone C++17 UCP Core library under `Shared/UCPCore`
+- Binary UCP v0.1 package header with per-package random salt
+- Argon2id passphrase-derived key using libsodium
+- Per-record XChaCha20-Poly1305 authenticated encryption with fresh random nonces
+- Zstandard compression before encryption, retained only when it reduces size
+- Encrypted record metadata: opaque ID, record type, compression flag and original size
+- Reader-side authentication scan, record framing checks, record-size limits and duplicate-ID rejection
+- Bounded decompression and random-access record reads after package indexing
+- Basic round-trip, wrong-passphrase and tamper tests
+- CMake build and GitHub Actions Linux CI workflow for UCP Core
 
-## Current implementation boundary
+## UCP v0.1 implementation boundary
 
-The first proof of concept supports one operation kind only:
+The package is a single binary file and is not a ZIP-compatible archive. Ordinary archive tools cannot list or extract its encrypted records.
 
-- `actor.transform.set`
-
-The exporter writes a directory-backed package. The editor panel can export selected Actors, select a package directory, validate it, preview the operations and request confirmation before applying.
-
-ZIP archive support is not implemented. Android cannot yet read or write this package in the app.
-
-Actor stable IDs are stored in Actor tags. The current code rejects duplicate IDs during ID lookup/export of an already-tagged Actor, but project-wide repair/migration tooling is not implemented.
+The standalone core currently supports sequential package creation, record encryption, package finalization, authenticated scanning and random-access reads. It is not yet integrated with Unreal Bridge or Android.
 
 ## Not implemented yet
 
-- ZIP archive reader/writer for .umproj packages
-- Payload content-hash verification
-- Project-wide Actor/Asset ID registry and duplicate-ID migration UI
-- Android application, project browser and mobile scene editor
-- Mobile-to-Windows package synchronization
-- Asset, Material, Physics, Animation and Blueprint editing
-- Conflict resolution UI and verified rollback for multi-operation batches
-- CI build against Unreal Engine 5.8
+- UE 5.8 plugin integration and replacement of the legacy JSON directory workflow
+- Android NDK build and Android app integration
+- Incremental append/update and encrypted index/footer
+- Crash-safe journal, atomic replacement and recovery after interrupted writes
+- Password rotation and recovery-key envelope
+- Padding to hide approximate record sizes
+- Project/asset manifest schema migration into encrypted records
+- Comprehensive fuzzing, cross-platform golden vectors and independent security audit
+- UE 5.8 compile and Editor automation test
 
 ## Verification status
 
-GitHub file creation and repository contents have been verified. JSON syntax for the schema and sample fixture has been parsed successfully. No Unreal Engine build or Automation Test run has been performed from this environment. The plugin must be compiled and tested against the actual UE 5.8 installation before it is treated as build-verified.
+The source, CMake project, tests and Linux CI workflow have been committed. A GitHub Actions run must complete successfully before the core is considered build-verified. No Unreal Engine 5.8 build has been performed. Do not treat this implementation as production security software until the listed hardening and review work is complete.
 
-## Immediate next implementation steps
+## Build locally
 
-1. Build the plugin against the installed UE 5.8 toolchain and resolve compiler errors.
-2. Add ZIP package reading/writing with traversal, symlink and decompression-size protections.
-3. Add a dedicated project-wide identity registry and migration/repair workflow.
-4. Add end-to-end automation tests in a disposable UE 5.8 project.
-5. Implement Android package browsing and the first scene viewport against the verified exchange contract.
+See [UCP Core Build](UCP_CORE_BUILD.md) and [UCP Format v0.1](UCP_FORMAT_V0.1.md).
