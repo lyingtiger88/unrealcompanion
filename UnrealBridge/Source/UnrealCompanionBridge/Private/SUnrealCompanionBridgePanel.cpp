@@ -43,7 +43,7 @@ void SUnrealCompanionBridgePanel::Construct(const FArguments& Arguments)
             [
                 SNew(STextBlock)
                 .Text(FText::FromString(
-                    TEXT("Select a directory-backed UMProj package. Preview is read-only; applying requires confirmation.")))
+                    TEXT("WARNING: The current Bridge directory workflow is LEGACY AND UNENCRYPTED. It is retained only for migration/testing and is not the new binary UCP format. Do not use it for confidential project data. Preview is read-only; applying requires confirmation.")))
                 .AutoWrapText(true)
             ]
 
@@ -52,7 +52,7 @@ void SUnrealCompanionBridgePanel::Construct(const FArguments& Arguments)
             .Padding(0, 0, 0, 6)
             [
                 SNew(SButton)
-                .Text(FText::FromString(TEXT("Export Selected Actors to UMProj")))
+                .Text(FText::FromString(TEXT("Legacy Unencrypted Export (Migration Only)")))
                 .OnClicked(this, &SUnrealCompanionBridgePanel::OnExportSelectedActors)
             ]
 
@@ -61,7 +61,7 @@ void SUnrealCompanionBridgePanel::Construct(const FArguments& Arguments)
             .Padding(0, 0, 0, 6)
             [
                 SNew(SButton)
-                .Text(FText::FromString(TEXT("Choose UMProj Package Folder")))
+                .Text(FText::FromString(TEXT("Choose Legacy Unencrypted Package Folder")))
                 .OnClicked(this, &SUnrealCompanionBridgePanel::OnChoosePackage)
             ]
 
@@ -127,7 +127,7 @@ FReply SUnrealCompanionBridgePanel::OnExportSelectedActors()
     FString OutputDirectory;
     const bool bSelected = FDesktopPlatformModule::Get()->OpenDirectoryDialog(
         ParentWindowHandle,
-        TEXT("Choose an empty folder for the UMProj export"),
+        TEXT("Choose an empty folder for the LEGACY UNENCRYPTED export"),
         FPaths::ProjectSavedDir(),
         OutputDirectory);
 
@@ -169,7 +169,7 @@ FReply SUnrealCompanionBridgePanel::OnChoosePackage()
     FString SelectedDirectory;
     const bool bSelected = FDesktopPlatformModule::Get()->OpenDirectoryDialog(
         ParentWindowHandle,
-        TEXT("Select UMProj package directory"),
+        TEXT("Select LEGACY UNENCRYPTED package directory"),
         FPaths::ProjectDir(),
         SelectedDirectory);
 
