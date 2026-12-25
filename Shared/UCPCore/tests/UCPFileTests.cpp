@@ -51,6 +51,22 @@ int main() {
     reader.reset();
     std::filesystem::remove(framingPath);
 
+    // Removing a complete record while preserving the encrypted footer must be detected.
+    const auto truncatedPath=std::filesystem::temp_directory_path()/"ucp-truncated-test.umproj";
+    {
+        std::ifstream raw(path,std::ios::binary);
+        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(raw)),{});
+        std::uint64_t firstCipherSize=0;
+        for(unsigned i=0;i<8;++i) firstCipherSize |= static_cast<std::uint64_t>(bytes[40+i]) << (i*8);
+        const std::size_t firstFrameSize=8+24+static_cast<std::size_t>(firstCipherSize);
+        std::vector<std::uint8_t> shortened(bytes.begin(),bytes.begin()+40);
+        shortened.insert(shortened.end(),bytes.begin()+static_cast<std::ptrdiff_t>(40+firstFrameSize),bytes.end());
+        std::ofstream out(truncatedPath,std::ios::binary|std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(shortened.data()),static_cast<std::streamsize>(shortened.size()));
+    }
+    assert(!Reader::Open(truncatedPath,"test-passphrase",reader,error));
+    std::filesystem::remove(truncatedPath);
+
     assert(!Reader::Open(path,"wrong-passphrase",reader,error));
     {
         std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);
