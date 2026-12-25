@@ -39,6 +39,18 @@ int main() {
         assert(std::search(bytes.begin(),bytes.end(),id.begin(),id.end())==bytes.end());
     }
 
+    const auto framingPath=std::filesystem::temp_directory_path()/"ucp-framing-test.umproj";
+    std::filesystem::copy_file(path,framingPath,std::filesystem::copy_options::overwrite_existing);
+    assert(Reader::Open(framingPath,"test-passphrase",reader,error));
+    {
+        std::fstream f(framingPath,std::ios::binary|std::ios::in|std::ios::out);
+        f.seekp(40); // first record length prefix immediately follows the 40-byte header
+        char changed=0x01; f.write(&changed,1);
+    }
+    assert(!reader->ReadRecord(0,decoded,error));
+    reader.reset();
+    std::filesystem::remove(framingPath);
+
     assert(!Reader::Open(path,"wrong-passphrase",reader,error));
     {
         std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);
