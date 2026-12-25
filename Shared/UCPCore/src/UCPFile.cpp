@@ -272,6 +272,9 @@ bool Reader::ReadRecord(std::uint32_t index,std::vector<std::uint8_t>& out,Error
     std::uint8_t lenBytes[8]{}; std::array<std::uint8_t,NonceSize> nonce{};
     if(!ReadExact(f,lenBytes,sizeof(lenBytes))||!ReadExact(f,nonce.data(),nonce.size()))
         return Fail(error,ErrorCode::Io,"Unable to seek to record.");
+    std::size_t lengthOffset=0; std::uint64_t framedLength=0;
+    if(!Get64(lenBytes,sizeof(lenBytes),lengthOffset,framedLength) || framedLength!=entry.cipherSize)
+        return Fail(error,ErrorCode::CorruptRecord,"Record framing changed after package open.");
     std::vector<std::uint8_t> cipher(static_cast<std::size_t>(entry.cipherSize));
     if(!ReadExact(f,cipher.data(),cipher.size())) return Fail(error,ErrorCode::Io,"Unable to read encrypted record.");
     std::vector<std::uint8_t> plain(cipher.size()); unsigned long long plainLen=0;
