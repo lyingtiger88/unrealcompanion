@@ -2,6 +2,8 @@
 #include <cassert>
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
+#include <iterator>
 #include <iostream>
 #include <vector>
 
@@ -15,6 +17,7 @@ int main() {
     std::vector<std::uint8_t> payload(4096);
     for(std::size_t i=0;i<payload.size();++i) payload[i]=static_cast<std::uint8_t>(i%251);
     assert(writer->AddRecord(id,7,payload,true,error));
+    assert(!writer->AddRecord(id,8,payload,false,error));
     assert(writer->Finalize(error));
     writer.reset();
 
@@ -23,10 +26,18 @@ int main() {
     std::unique_ptr<Reader> reader;
     assert(Reader::Open(path,"test-passphrase",reader,error));
     assert(reader->Records().size()==1);
+    assert(reader->Records()[0].type==7);
     std::vector<std::uint8_t> decoded;
     assert(reader->ReadRecord(0,decoded,error));
     assert(decoded==payload);
     reader.reset();
+
+    // Record identifiers and type metadata must not appear in plaintext on disk.
+    {
+        std::ifstream raw(path,std::ios::binary);
+        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(raw)),{});
+        assert(std::search(bytes.begin(),bytes.end(),id.begin(),id.end())==bytes.end());
+    }
 
     assert(!Reader::Open(path,"wrong-passphrase",reader,error));
     {
